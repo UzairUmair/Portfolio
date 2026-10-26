@@ -1,6 +1,6 @@
 # Uzair Creative Portfolio
 
-Independent Next.js App Router portfolio with warm ivory surfaces, pastel artwork, editorial typography and GSAP motion. This repository now serves the new portfolio from its root. The previous Vite version is preserved in `legacy-light-portfolio/`. All assets required to run this project are included.
+Independent Next.js App Router portfolio with a cream sunflower hero, oversized typography, floating skill icons and GSAP scroll motion. This repository now serves the new portfolio from its root. The previous Vite version is preserved in `legacy-light-portfolio/`. All assets required to run this project are included.
 
 ## Run locally
 
@@ -25,13 +25,13 @@ The app uses local fonts and local optimized artwork. No API keys, database or r
 
 - `src/data/site.ts`: identity, contact details, skills and journey.
 - `src/data/projects.ts`: featured web projects, graphic artwork and case-study copy. Each project automatically gets `/work/[slug]`. Keep titles, technologies and project claims accurate.
-- `src/components/sections/`: home and shared page sections. Hero/About have editorial copy alongside the central site data.
-- `src/styles/global.css`: color, spacing, responsive layouts and CSS motion.
+- `src/components/Portfolio.tsx`, `AboutExperience.tsx`, and `ProjectGallery.tsx`: home, About, and Projects experiences.
+- `src/styles/portfolio.css`: current design, responsive layouts and CSS motion. `global.css` also supports the case-study pages.
 - `src/components/animations/Motion.tsx`: GSAP, desktop smooth scrolling, horizontal gallery and lifecycle cleanup.
 - `public/images/`: portrait, original artwork and sculpture.
 - `public/mockups/`: optimized project presentations.
 
-To add a project, add its entry to the projects array and its local images. Use the `Concept` status for concept work (excluded from the sitemap and marked noindex). Only supply genuine live/source links. The current two projects are CineVerse and FreelancerFlow; no unverified client projects, credentials or testimonials were invented.
+To add a project, add its entry to the projects array and its local images. Use the `Concept` status for concept work (excluded from the sitemap and marked noindex). Only supply genuine live/source links. The current five web projects are CineVerse, FreelancerFlow, Pick & Wear, My Blog App and Notes App, alongside 22 design pieces; no unverified client projects, credentials or testimonials were invented.
 
 ## Artwork and mockups
 
