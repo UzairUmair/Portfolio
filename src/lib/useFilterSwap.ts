@@ -13,6 +13,7 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 export function useFilterSwap<T>(initial: T, container: RefObject<HTMLElement | null>) {
   const [selected, setSelected] = useState(initial);
   const [shown, setShown] = useState(initial);
+  const [swap, setSwap] = useState(0);
   const mounted = useRef(false);
 
   const select = (value: T, animate = true) => {
@@ -22,7 +23,7 @@ export function useFilterSwap<T>(initial: T, container: RefObject<HTMLElement | 
     if (!animate || !el || prefersReducedMotion()) return setShown(value);
     gsap.to(el.children, {
       opacity: 0, y: 14, duration: motion.duration.micro, stagger: 0.015, ease: motion.ease.in, overwrite: true,
-      onComplete: () => setShown(value),
+      onComplete: () => { setShown(value); setSwap(n => n + 1); },
     });
   };
 
@@ -35,7 +36,7 @@ export function useFilterSwap<T>(initial: T, container: RefObject<HTMLElement | 
       });
     }
     ScrollTrigger.refresh();
-  }, [shown]);
+  }, [shown, swap]);
 
   return [selected, shown, select] as const;
 }

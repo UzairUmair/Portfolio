@@ -1,20 +1,21 @@
 "use client";
 
-import {useEffect, useRef, useState, type CSSProperties} from 'react';
+import {useEffect, useLayoutEffect, useRef, useState, type CSSProperties} from 'react';
 import Link from 'next/link';
-import {ArrowDown, ArrowRight, ArrowUpRight} from 'lucide-react';
+import {ArrowDown, ArrowUpRight} from 'lucide-react';
 import gsap from 'gsap';
 import {ScrollTrigger} from 'gsap/ScrollTrigger';
 import {SplitText} from 'gsap/SplitText';
+import {Flip} from 'gsap/Flip';
 import {projects, graphics, archiveGraphics, thumb} from '@/data/projects';
 import {site} from '@/data/site';
-import {DESKTOP, FINE_POINTER, MOTION_OK, entranceDelay, motion} from '@/lib/motion';
-import {useFilterSwap} from '@/lib/useFilterSwap';
+import {DESKTOP, FINE_POINTER, MOTION_OK, WIDE, entranceDelay, motion, prefersReducedMotion} from '@/lib/motion';
 import ArtViewer from '@/components/ArtViewer';
 import Connect from '@/components/Connect';
 import ProjectCard from '@/components/ProjectCard';
 
-gsap.registerPlugin(ScrollTrigger, SplitText);
+gsap.registerPlugin(ScrollTrigger, SplitText, Flip);
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 const services = [
   {title: 'Branding & Visual Design', colors: ['#00cff6', '#123ac8'], items: ['Adobe Photoshop', 'Adobe Illustrator', 'Graphic design', 'Visual composition']},
@@ -25,7 +26,11 @@ const services = [
 const toolkit = [
   ['react', 'React', '#071c26'], ['javascript', 'JavaScript', '#f7df1e'], ['firebase', 'Firebase', '#fff3d6'], ['html5', 'HTML5', '#fff3eb'], ['css3', 'CSS3', '#e9f4ff'], ['photoshop', 'Photoshop', '#001e36'],
   ['illustrator', 'Illustrator', '#330000'], ['nodejs', 'Node.js', '#eef9e7'], ['mongodb', 'MongoDB', '#eff7ee'], ['git', 'Git', '#fff1e9'], ['github', 'GitHub', '#eee'], ['vscode', 'VS Code', '#edf7ff'],
-];
+] as const;
+// Deterministic pile: left %, top % and resting rotation per card.
+const pile = [[4, 7, -12], [23, 0, 8], [43, 9, -6], [62, 2, 13], [80, 11, -9], [12, 37, 10], [32, 31, -14], [52, 38, 7], [71, 33, -11], [8, 66, -7], [35, 63, 12], [60, 67, -10]];
+// Visual Archive scatter: left vw, width vw, vertical pull vh, parallax travel px.
+const scatter = [[9, 27, 0, 60], [60, 31, -30, 120], [36, 22, 8, 40], [5, 30, -6, 100], [64, 25, -38, 50], [28, 33, 6, 130], [8, 23, 2, 70], [56, 34, -32, 110]];
 const tabs = ['Web Development', 'Graphic Design', 'All Projects'] as const;
 const tabId = (label: string) => `tab-${label.replaceAll(' ', '-')}`;
 const featuredGraphics = archiveGraphics.slice(0, 6);
@@ -48,16 +53,29 @@ const Flower = ({name}: {name: string}) => <img className={`flower flower-${name
 
 export default function Portfolio() {
   const root = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null);
-  const track = useRef<HTMLDivElement>(null), bar = useRef<HTMLElement>(null), count = useRef<HTMLSpanElement>(null);
+  const flipState = useRef<Flip.FlipState | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
-  const [filter, shown, selectFilter] = useFilterSwap<(typeof tabs)[number]>('Web Development', grid);
+  const [filter, setFilter] = useState<(typeof tabs)[number]>('Web Development');
   const openArt = (file: string) => setViewing(graphics.findIndex(art => art.file === file));
 
-  const setProgress = (progress: number) => {
-    if (bar.current) bar.current.style.transform = `scaleX(${Math.max(0.04, progress)})`;
-    if (count.current) count.current.textContent = String(Math.round(progress * (archiveGraphics.length - 1)) + 1).padStart(2, '0');
+  // Filtering keeps every card mounted and lets Flip move the survivors, so quick changes never strand a card mid-fade.
+  const selectFilter = (label: (typeof tabs)[number]) => {
+    if (label === filter) return;
+    if (grid.current && !prefersReducedMotion()) flipState.current = Flip.getState(grid.current.children);
+    setFilter(label);
   };
+  useIsoLayoutEffect(() => {
+    const state = flipState.current, el = grid.current;
+    flipState.current = null;
+    if (!state || !el) return;
+    Flip.from(state, {
+      duration: 0.6, ease: motion.ease.out, absolute: true, stagger: 0.015,
+      onEnter: els => gsap.fromTo(els, {opacity: 0, scale: 0.94}, {opacity: 1, scale: 1, duration: 0.5, ease: motion.ease.out, overwrite: true}),
+      onLeave: els => gsap.to(els, {opacity: 0, scale: 0.94, duration: 0.3, ease: motion.ease.in, overwrite: true}),
+      onComplete: () => { gsap.set(el.querySelectorAll(':scope > :not([data-off="true"])'), {clearProps: 'opacity,scale,transform'}); ScrollTrigger.refresh(); },
+    });
+  }, [filter]);
 
   useEffect(() => {
     const mm = gsap.matchMedia();
@@ -76,47 +94,43 @@ export default function Portfolio() {
 
         // Hero exit: the wordmark sinks behind the portrait while the copy fades away.
         const exit = {trigger: '.portrait-hero', start: 'top top', end: 'bottom top'};
-        gsap.to('.hero-word', {y: 130, ease: 'none', scrollTrigger: {...exit, scrub: 0.8}});
+        gsap.to('.hero-word', {y: 130, ease: 'none', scrollTrigger: {...exit, scrub: true}});
         gsap.to('.hero-greeting, .hero-location', {y: -60, opacity: 0, ease: 'none', scrollTrigger: {...exit, end: '55% top', scrub: true}});
         // Rotation lives on its own tween so it never competes with the entrance.
         gsap.utils.toArray<HTMLElement>('.flower').forEach((el, i) => {
           const start = [-17, 13, -12, 20][i];
-          gsap.fromTo(el, {rotation: start, y: 0}, {y: -(70 + i * 28), rotation: start + (i % 2 ? 1 : -1) * (300 + i * 40), transformOrigin: '50% 50%', ease: 'none', scrollTrigger: {...exit, scrub: 0.65, invalidateOnRefresh: true}});
+          gsap.fromTo(el, {rotation: start, y: 0}, {y: -(70 + i * 28), rotation: start + (i % 2 ? 1 : -1) * (300 + i * 40), transformOrigin: '50% 50%', ease: 'none', scrollTrigger: {...exit, scrub: true}});
         });
 
         // Introduction: words settle from a readable grey to full ink as the paragraph crosses the viewport.
         words = SplitText.create('.intro-copy p', {type: 'words', aria: 'none'});
-        gsap.fromTo(words.words, {opacity: 0.7}, {opacity: 1, ease: 'none', stagger: 0.08, scrollTrigger: {trigger: '.intro-copy', start: 'top 82%', end: 'top 32%', scrub: 0.6}});
+        gsap.fromTo(words.words, {opacity: 0.7}, {opacity: 1, ease: 'none', stagger: 0.08, scrollTrigger: {trigger: '.intro-copy', start: 'top 85%', end: 'top 40%', scrub: true}});
 
-        gsap.utils.toArray<HTMLElement>('.tool-card').forEach((el, i) => gsap.fromTo(el, {y: 150 + i % 3 * 50, rotation: (i % 2 ? 1 : -1) * 35}, {y: -80 - i % 3 * 55, rotation: (i % 2 ? -1 : 1) * (8 + i * 2), ease: 'none', scrollTrigger: {trigger: '.toolkit', start: 'top bottom', end: 'bottom top', scrub: 1.1}}));
-        gsap.fromTo('.beyond-heading', {xPercent: 35}, {xPercent: -18, ease: 'none', scrollTrigger: {trigger: '.project-showcase', start: 'top bottom', end: 'top top', scrub: 1}});
       }, root);
       return () => { ctx.revert(); words?.revert(); };
     });
 
-    // Visual Archive: a pinned horizontal run on desktop. Elsewhere the track stays a native swipeable scroller.
-    mm.add(DESKTOP, () => {
-      const section = root.current!.querySelector<HTMLElement>('.visual-archive')!, rail = track.current!;
-      const distance = () => Math.max(0, rail.scrollWidth - window.innerWidth);
-      section.dataset.pinned = 'true';
-      rail.scrollLeft = 0;
+    // Wide screens: toolkit cards settle into their pile and the projects heading slides in as its section arrives.
+    mm.add(WIDE, () => {
       const ctx = gsap.context(() => {
-        const timeline = gsap.timeline({
-          defaults: {ease: 'none'},
-          scrollTrigger: {trigger: '.archive-pin', start: 'top top', end: () => '+=' + distance(), pin: true, scrub: 0.5, anticipatePin: 1, invalidateOnRefresh: true, onUpdate: self => setProgress(self.progress)},
+        gsap.utils.toArray<HTMLElement>('.tool-card').forEach((el, i) => {
+          const travel = 46 + (i % 3) * 34, spin = (i % 2 ? 1 : -1) * 14;
+          gsap.fromTo(el, {y: travel, rotation: spin}, {y: -travel, rotation: -spin / 3, ease: 'none', scrollTrigger: {trigger: '.tool-cloud', start: 'top bottom', end: 'bottom top', scrub: true}});
         });
-        timeline.to(rail, {x: () => -distance()}, 0).to('.archive-title', {xPercent: -14}, 0).to('.archive-pin .floating-folder', {x: -260, rotation: '-=40', stagger: 0.04}, 0);
-        // Keyboard focus moves the page to the matching point of the pinned run so focused artwork is visible.
-        const onFocus = (event: FocusEvent) => {
-          const card = (event.target as HTMLElement).closest<HTMLElement>('.archive-art, .archive-more'), trigger = timeline.scrollTrigger;
-          if (!card || !trigger || !card.matches(':focus-visible')) return;
-          const progress = gsap.utils.clamp(0, 1, (card.offsetLeft + card.offsetWidth / 2 - window.innerWidth / 2) / (distance() || 1));
-          window.scrollTo({top: trigger.start + progress * (trigger.end - trigger.start)});
-        };
-        rail.addEventListener('focusin', onFocus);
-        return () => rail.removeEventListener('focusin', onFocus);
+        gsap.fromTo('.beyond-heading', {x: () => window.innerWidth * 0.42}, {x: 0, ease: 'none', scrollTrigger: {trigger: '.project-showcase', start: 'top bottom', end: 'top 25%', scrub: true, invalidateOnRefresh: true}});
       }, root);
-      return () => { ctx.revert(); delete section.dataset.pinned; setProgress(0); };
+      return () => ctx.revert();
+    });
+
+    // Visual Archive: artwork drifts past the fixed title at different speeds. Touch layouts keep plain native scrolling.
+    mm.add(DESKTOP, () => {
+      const ctx = gsap.context(() => {
+        gsap.utils.toArray<HTMLElement>('.archive-art').forEach((el, i) => {
+          const travel = scatter[i % scatter.length][3];
+          gsap.fromTo(el, {y: travel}, {y: -travel, ease: 'none', scrollTrigger: {trigger: el, start: 'top bottom', end: 'bottom top', scrub: true}});
+        });
+      }, root);
+      return () => ctx.revert();
     });
 
     // Pointer depth in the hero: small, damped offsets per layer.
@@ -131,14 +145,6 @@ export default function Portfolio() {
 
     return () => mm.revert();
   }, []);
-
-  // Native scroller progress for touch and reduced-motion layouts.
-  const onTrackScroll = () => {
-    const rail = track.current;
-    if (rail && rail.scrollWidth > rail.clientWidth) setProgress(rail.scrollLeft / (rail.scrollWidth - rail.clientWidth));
-  };
-
-  useEffect(() => { ScrollTrigger.refresh(); }, [expanded]);
 
   return <div ref={root} className="new-portfolio">
     <section className="portrait-hero" aria-labelledby="hero-title">
@@ -167,29 +173,29 @@ export default function Portfolio() {
     </section>
 
     <section className="visual-archive" aria-labelledby="archive-title">
-      <div className="archive-pin">
-        <h2 id="archive-title" className="archive-title">Visual<br />Archive</h2>
-        <Folder className="folder-one" /><Folder className="folder-two" />
-        <div className="archive-track" ref={track} onScroll={onTrackScroll} tabIndex={-1}>
-          <div className="archive-lead"><p>A collection of personal projects and visual explorations.</p><span><span className="when-pinned">Scroll</span><span className="when-native">Swipe</span> to explore <ArrowRight size={16} /></span></div>
-          {archiveGraphics.map(art => <button key={art.file} type="button" className="archive-art" style={{'--ratio': art.width / art.height} as CSSProperties} onClick={() => openArt(art.file)} aria-label={`View ${art.title}`} data-cursor="View">
-            <img src={art.file} srcSet={`${thumb(art.file)} 640w, ${art.file} ${art.width}w`} sizes="(max-width: 1000px) 74vw, 46vw" alt="" width={art.width} height={art.height} loading="lazy" decoding="async" />
-            <span>{art.title}<ArrowUpRight size={17} /></span>
-          </button>)}
-          <Link href="/work" className="archive-more">View the<br />full archive <ArrowUpRight size={22} /></Link>
-        </div>
-        <div className="archive-progress" aria-hidden="true"><span><span ref={count}>01</span> / {String(archiveGraphics.length).padStart(2, '0')}</span><div><i ref={bar} /></div></div>
+      <div className="archive-ghost" aria-hidden="true">Visual<br />Archive</div>
+      <div className="archive-field">
+        <div className="archive-lead"><h2 id="archive-title">Visual Archive</h2><p>A collection of personal projects and visual explorations.</p></div>
+        <Folder className="folder-one" /><Folder className="folder-two" /><Folder className="folder-three" />
+        {archiveGraphics.map((art, i) => {
+          const [x, w, pull] = scatter[i % scatter.length];
+          return <button key={art.file} type="button" className="archive-art" style={{'--ratio': art.width / art.height, '--x': x, '--w': w, '--pull': pull} as CSSProperties} onClick={() => openArt(art.file)} aria-label={`View ${art.title}`} data-cursor="View">
+            <span className="archive-frame" data-reveal="clip"><img src={art.file} srcSet={`${thumb(art.file)} 640w, ${art.file} ${art.width}w`} sizes={`(max-width: 760px) 72vw, ${w}vw`} alt="" width={art.width} height={art.height} loading="lazy" decoding="async" /></span>
+            <span className="archive-caption">{art.title}<ArrowUpRight size={16} /></span>
+          </button>;
+        })}
+        <Link href="/work" className="archive-more">View the full archive <ArrowUpRight size={22} /></Link>
       </div>
     </section>
 
     <section className="toolkit" aria-labelledby="toolkit-title" data-pause-offscreen>
       <h2 id="toolkit-title" data-split>My Creative<br />Toolkit.</h2>
       <p className="toolkit-caption" data-reveal>The tools behind the ideas.<br />Design. Develop. Keep exploring.</p>
-      <div className="tool-cloud">{toolkit.map(([id, label, color], i) => <div className={`tool-card tool-${i}`} key={id} style={{'--tool-bg': color} as CSSProperties}><div><img src={`/icons/${id}.svg`} alt="" width="130" height="130" loading="lazy" /></div><span>{label}{['nodejs', 'mongodb'].includes(id) ? ' · Learning' : ''}</span></div>)}</div>
+      <div className="tool-cloud">{toolkit.map(([id, label, color], i) => <div className="tool-card" key={id} style={{'--tool-bg': color, '--x': pile[i][0], '--y': pile[i][1], '--r': `${pile[i][2]}deg`} as CSSProperties}><div><img src={`/icons/${id}.svg`} alt="" width="130" height="130" loading="lazy" decoding="async" /></div><span>{label}{id === 'nodejs' || id === 'mongodb' ? ' · Learning' : ''}</span></div>)}</div>
     </section>
 
     <section className="project-showcase" id="projects">
-      <h2 className="beyond-heading">Beyond the Visuals.</h2>
+      <h2 className="beyond-heading">Beyond the <span>Visuals.</span></h2>
       <div className="project-tabs" role="tablist" aria-label="Project categories">
         {tabs.map((label, i) => <button role="tab" type="button" aria-selected={filter === label} aria-controls="project-panel" id={tabId(label)} key={label} tabIndex={filter === label ? 0 : -1} onClick={() => selectFilter(label)}
           onKeyDown={event => {
@@ -201,13 +207,13 @@ export default function Portfolio() {
           }}>{label}</button>)}
       </div>
       <div id="project-panel" ref={grid} role="tabpanel" aria-labelledby={tabId(filter)} className="featured-grid">
-        {shown !== 'Graphic Design' && projects.map(project => <ProjectCard key={project.slug} project={project} />)}
-        {shown !== 'Web Development' && featuredGraphics.map(art => <button key={art.file} type="button" className="featured-project graphic-project" onClick={() => openArt(art.file)} data-cursor="View">
+        {projects.map(project => <ProjectCard key={project.slug} project={project} off={filter === 'Graphic Design'} />)}
+        {featuredGraphics.map(art => <button key={art.file} type="button" className="featured-project graphic-project" data-off={filter === 'Web Development'} onClick={() => openArt(art.file)} data-cursor="View">
           <div><img src={art.file} srcSet={`${thumb(art.file)} 640w, ${art.file} ${art.width}w`} sizes="(max-width: 600px) 92vw, 40vw" alt={art.title} width={art.width} height={art.height} loading="lazy" decoding="async" /><span className="project-open" aria-hidden="true"><ArrowUpRight /></span></div>
           <span className="featured-label"><strong>{art.title.split(' — ')[0]}</strong><small>{art.type}</small></span>
         </button>)}
       </div>
-      <div data-reveal><Link href="/work" className="all-projects">View All Projects <ArrowUpRight size={21} /></Link></div>
+      <div data-reveal><Link href="/work" className="all-projects magnetic">View All Projects <ArrowUpRight size={21} /></Link></div>
     </section>
 
     <Connect id="connect" lead={<>From creative collaborations to new opportunities,<br />let’s make something meaningful happen.</>}>

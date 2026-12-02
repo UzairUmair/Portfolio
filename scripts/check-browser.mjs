@@ -13,7 +13,8 @@ const watch = page => {
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 };
 const settle = (page, ms = 900) => page.waitForTimeout(ms);
-const curtainDown = page => page.waitForFunction(() => document.querySelector('.route-curtain')?.dataset.active === 'false');
+// The fade-through has finished once the page is no longer marked as leaving and is fully opaque again.
+const arrived = page => page.waitForFunction(() => !document.documentElement.classList.contains('is-leaving') && getComputedStyle(document.querySelector('main')).opacity === '1');
 
 await mkdir('artifacts', {recursive: true});
 const browser = await chromium.launch(browserOptions);
@@ -60,7 +61,7 @@ try {
   await settle(page, 1200);
   await page.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'Projects', exact: true}).click();
   await page.waitForURL('**/work');
-  await curtainDown(page);
+  await arrived(page);
   assert.equal(await page.locator('.nav-link[data-active=true]').innerText(), 'Projects');
   await page.goBack();
   await page.waitForURL(base + '/');
@@ -78,24 +79,24 @@ try {
   await page.screenshot({path: 'artifacts/work-web.png'});
   await page.locator('.masonry-web').first().click();
   await page.waitForURL('**/work/deen-e-safar');
-  await curtainDown(page);
+  await arrived(page);
   assert.equal(await page.getByRole('link', {name: /Visit live project/}).getAttribute('href'), 'https://deen-e-safar.vercel.app/');
   await page.getByRole('navigation', {name: 'Next project'}).getByRole('link').click();
   await page.waitForURL('**/work/cineverse');
-  await curtainDown(page);
+  await arrived(page);
   await page.goBack();
   await page.goBack();
   await page.waitForURL('**/work?category=web-development');
   await page.waitForFunction(() => document.querySelector('[role=tab][aria-selected=true]')?.textContent === 'Web Development');
 
-  // 5. Homepage interactions: services, pinned archive, artwork viewer, project filter, contact links.
+  // 5. Homepage interactions: services, scattered archive, artwork viewer, project filter, contact links.
   await page.goto(base);
   await settle(page, 1200);
   const toggle = page.locator('.service-toggle').first();
   await toggle.scrollIntoViewIfNeeded();
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-  assert.equal(await page.locator('.visual-archive').getAttribute('data-pinned'), 'true');
+  assert.equal(await page.locator('.archive-ghost').evaluate(el => getComputedStyle(el).position), 'sticky');
   const art = page.locator('.archive-art').first();
   await art.focus();
   await art.press('Enter');
@@ -110,14 +111,21 @@ try {
   assert(await art.evaluate(el => el === document.activeElement), 'focus returns to the artwork');
   await page.locator('#projects .project-tabs').scrollIntoViewIfNeeded();
   await page.getByRole('tab', {name: 'Graphic Design'}).click();
-  await page.waitForFunction(() => document.querySelectorAll('#project-panel .graphic-project').length === 6 && !document.querySelector('#project-panel a'));
+  const shownCards = () => page.evaluate(() => Array.from(document.querySelectorAll('#project-panel > *')).filter(el => el.getClientRects().length).map(el => el.tagName).join(''));
+  await page.waitForFunction(() => !document.querySelector('#project-panel a')?.getClientRects().length);
+  assert.equal(await shownCards(), 'BUTTON'.repeat(6));
+  // Rapid switching must end with every card of the chosen category fully visible and in the flow.
+  for (const name of ['All Projects', 'Web Development', 'Graphic Design', 'All Projects', 'Web Development']) { await page.getByRole('tab', {name}).click(); await page.waitForTimeout(90); }
+  await settle(page, 1200);
+  assert.equal(await shownCards(), 'A'.repeat(4));
+  assert(await page.evaluate(() => Array.from(document.querySelectorAll('#project-panel > a')).every(el => getComputedStyle(el).opacity === '1' && getComputedStyle(el).position !== 'absolute' && el.getBoundingClientRect().width > 100)), 'filtered cards settle visible');
   const connect = page.locator('#connect');
   assert.equal(await connect.getByRole('link', {name: /Let’s Connect/}).getAttribute('href'), 'mailto:uzairprivv@gmail.com');
   assert((await connect.getByRole('link', {name: /WhatsApp/}).getAttribute('href')).startsWith('https://wa.me/'));
   assert((await connect.getByRole('link', {name: /LinkedIn/}).getAttribute('href')).includes('linkedin.com/in/'));
   await desktop.close();
 
-  // 6. Mobile: menu behaviour and the swipeable archive.
+  // 6. Mobile: menu behaviour and the archive in plain vertical flow.
   const mobile = await browser.newContext({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
   const phone = await mobile.newPage();
   watch(phone);
@@ -134,22 +142,20 @@ try {
   await phone.locator('.nav-toggle').click();
   await phone.getByRole('dialog', {name: 'Menu'}).getByRole('link', {name: 'About Me'}).click();
   await phone.waitForURL('**/about');
-  await curtainDown(phone);
+  await arrived(phone);
   assert.equal(await phone.locator('.nav-toggle').getAttribute('aria-expanded'), 'false');
   assert(!(await phone.evaluate(() => document.documentElement.classList.contains('menu-open'))));
   await phone.goto(base);
   await settle(phone, 900);
-  assert.equal(await phone.locator('.visual-archive').getAttribute('data-pinned'), null);
-  const rail = phone.locator('.archive-track');
-  await rail.scrollIntoViewIfNeeded();
-  assert(await rail.evaluate(el => el.scrollWidth > el.clientWidth * 2), 'archive scrolls horizontally');
-  await rail.evaluate(el => el.scrollTo({left: el.scrollWidth, behavior: 'instant'}));
-  await settle(phone, 300);
-  assert(await phone.locator('.archive-art').last().isVisible(), 'last artwork reachable');
+  const lastArt = phone.locator('.archive-art').last();
+  await lastArt.scrollIntoViewIfNeeded();
+  await settle(phone, 400);
+  assert(await lastArt.isVisible(), 'last artwork reachable');
+  assert(await phone.evaluate(() => Array.from(document.querySelectorAll('.archive-art')).every(el => { const r = el.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1; })), 'archive artwork stays inside the viewport');
   await phone.screenshot({path: 'artifacts/mobile-archive.png'});
   await mobile.close();
 
-  // 7. Reduced motion: no intro, no pinning, content simply present.
+  // 7. Reduced motion: no intro, no scroll effects, content simply present.
   const calm = await browser.newContext({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce'});
   const still = await calm.newPage();
   watch(still);
@@ -157,7 +163,7 @@ try {
   await settle(still, 500);
   assert.equal(await still.evaluate(() => document.documentElement.className.includes('intro')), false);
   assert.equal(await still.locator('.site-intro').isVisible(), false);
-  assert.equal(await still.locator('.visual-archive').getAttribute('data-pinned'), null);
+  assert.equal(await still.locator('.archive-art').first().evaluate(el => getComputedStyle(el).transform), 'none');
   assert.equal(await still.locator('.flower').first().evaluate(el => getComputedStyle(el).animationName), 'none');
   assert.equal(await still.locator('.hero-word-inner').evaluate(el => getComputedStyle(el).transform), 'none');
   await still.getByRole('navigation', {name: 'Main navigation'}).getByRole('link', {name: 'About Me', exact: true}).click();
@@ -174,7 +180,7 @@ try {
   await plain.close();
 
   assert.deepEqual(errors, []);
-  console.log(`PASS: ${viewports.length} viewports x ${routes.length} routes without overflow; content, redirects and 404; route transitions and history; filters; artwork viewer; mobile menu; swipe archive; reduced motion; no-JS; no console errors.`);
+  console.log(`PASS: ${viewports.length} viewports x ${routes.length} routes without overflow; content, redirects and 404; route transitions and history; filters; artwork viewer; mobile menu; archive; reduced motion; no-JS; no console errors.`);
 } finally {
   await browser.close();
 }
