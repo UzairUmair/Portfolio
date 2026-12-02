@@ -31,7 +31,7 @@ The app uses local fonts and local optimized artwork. No API keys, database or r
 - `public/images/`: portrait, original artwork and sculpture.
 - `public/mockups/`: optimized project presentations.
 
-To add a project, add its entry to the projects array and its local images. Use the `Concept` status for concept work (excluded from the sitemap and marked noindex). Only supply genuine live/source links. The current five web projects are CineVerse, FreelancerFlow, Pick & Wear, My Blog App and Notes App, alongside 22 design pieces; no unverified client projects, credentials or testimonials were invented.
+To add a project, add its entry to the projects array and its local images. Use the `Concept` status for concept work (excluded from the sitemap and marked noindex). Only supply genuine live/source links. The current four web projects are Deen e Safar, CineVerse, FreelancerFlow and Pick & Wear, alongside 22 design pieces; no unverified client projects, credentials or testimonials were invented.
 
 ## Artwork and mockups
 

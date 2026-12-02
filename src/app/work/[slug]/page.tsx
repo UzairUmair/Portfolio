@@ -1,4 +1,76 @@
-import Image from 'next/image';import Link from 'next/link';import {notFound} from 'next/navigation';import {projects} from '@/data/projects';import {metadata as meta,origin,person} from '@/lib/seo';import {Button,JsonLd} from '@/components/ui/Elements';
-export function generateStaticParams(){return projects.map(p=>({slug:p.slug}))}
-export async function generateMetadata({params}:{params:Promise<{slug:string}>}){const {slug}=await params;const project=projects.find(p=>p.slug===slug);if(!project)return {};return {...meta(project.title+' | Uzair Umair',project.summary+' '+project.description,'/work/'+slug),...(project.status==='Concept'?{robots:{index:false,follow:true}}:{})}}
-export default async function Page({params}:{params:Promise<{slug:string}>}){const {slug}=await params,p=projects.find(p=>p.slug===slug);if(!p)notFound();const next=projects[(projects.indexOf(p)+1)%projects.length];return <article className="inner-page case-study"><JsonLd data={{'@context':'https://schema.org','@graph':[person,{'@type':'CreativeWork',name:p.title,description:p.description,creator:{'@id':person['@id']},...(origin?{url:origin+'/work/'+p.slug}:{} )},...(origin?[{'@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:origin},{'@type':'ListItem',position:2,name:'Work',item:origin+'/work'},{'@type':'ListItem',position:3,name:p.title,item:origin+'/work/'+p.slug}]}]:[])]}}/><div className="page-heading"><Link className="eyebrow" href="/work">← ALL WORK</Link><h1>{p.title}<em>.</em></h1><p>{p.summary}</p><div className="case-meta"><span>{p.category}</span><span>{p.status}</span></div></div><div className="case-cover"><Image src={p.cover} width={1600} height={1100} alt={`${p.title} project presentation`} sizes="95vw" priority/></div><section className="section case-overview"><h2>The idea.</h2><div><p className="lead">{p.description}</p><ul className="tech-list">{p.technologies.map(t=><li key={t}>{t}</li>)}</ul><div className="button-row">{p.live&&<Button href={p.live}>Visit live project</Button>}{p.github&&<Button secondary href={p.github}>View source</Button>}</div></div></section><section className="section approach"><h2>Behind the interface.</h2>{p.approach.map((a,i)=><article key={a.title}><span>0{i+1}</span><h3>{a.title}</h3><p>{a.text}</p></article>)}</section>{p.gallery!==p.cover&&<div className="case-detail"><Image src={p.gallery} width={1600} height={1100} alt={`${p.title} alternate interface detail composition`} sizes="90vw"/></div>}<nav className="next-project section" aria-label="Next project"><p className="eyebrow">KEEP EXPLORING / NEXT PROJECT</p><Link href={'/work/'+next.slug}>{next.title} ↗</Link></nav></article>}
+import Image from 'next/image';
+import Link from 'next/link';
+import {notFound} from 'next/navigation';
+import {ArrowLeft, ArrowUpRight} from 'lucide-react';
+import {projects} from '@/data/projects';
+import {metadata as meta, origin, person} from '@/lib/seo';
+import {JsonLd} from '@/components/ui/Elements';
+
+type Params = {params: Promise<{slug: string}>};
+
+export function generateStaticParams() { return projects.map(p => ({slug: p.slug})); }
+
+export async function generateMetadata({params}: Params) {
+  const {slug} = await params;
+  const project = projects.find(p => p.slug === slug);
+  if (!project) return {};
+  return {...meta(project.title + ' | Uzair Umair', project.summary + ' ' + project.description, '/work/' + slug), ...(project.status === 'Concept' ? {robots: {index: false, follow: true}} : {})};
+}
+
+export default async function Page({params}: Params) {
+  const {slug} = await params;
+  const p = projects.find(project => project.slug === slug);
+  if (!p) notFound();
+  const index = projects.indexOf(p), next = projects[(index + 1) % projects.length];
+  const url = origin ? origin + '/work/' + p.slug : undefined;
+  const schema = {'@context': 'https://schema.org', '@graph': [
+    person,
+    {'@type': 'CreativeWork', name: p.title, description: p.description, creator: {'@id': person['@id']}, ...(url ? {url} : {})},
+    ...(origin ? [{'@type': 'BreadcrumbList', itemListElement: [{'@type': 'ListItem', position: 1, name: 'Home', item: origin}, {'@type': 'ListItem', position: 2, name: 'Work', item: origin + '/work'}, {'@type': 'ListItem', position: 3, name: p.title, item: url}]}] : []),
+  ]};
+
+  return <article className="case-study">
+    <JsonLd data={schema} />
+    <header className="case-hero">
+      <div className="case-topline" data-reveal><Link className="case-back" href="/work?category=web-development"><ArrowLeft size={15} /> ALL WORK</Link><span>{String(index + 1).padStart(2, '0')} / {String(projects.length).padStart(2, '0')}</span></div>
+      <h1 data-split="chars">{p.title}<em>.</em></h1>
+      <p className="case-summary" data-split>{p.summary}</p>
+      <dl className="case-meta" data-stagger>
+        <div><dt>Category</dt><dd>{p.category}</dd></div>
+        <div><dt>Status</dt><dd>{p.status}</dd></div>
+        <div><dt>Stack</dt><dd>{p.technologies.join(' · ')}</dd></div>
+        {p.live && <div><dt>Live</dt><dd><a href={p.live} target="_blank" rel="noreferrer">{new URL(p.live).hostname} ↗</a></dd></div>}
+      </dl>
+    </header>
+
+    <div className="case-cover" data-reveal="clip"><Image src={p.cover} width={1600} height={1100} alt={`${p.title} project presentation`} sizes="(max-width: 700px) 94vw, 92vw" priority /></div>
+
+    <section className="case-section case-overview">
+      <h2 data-split>The idea.</h2>
+      <div>
+        <p className="lead" data-reveal>{p.description}</p>
+        <ul className="tech-list" data-stagger aria-label="Technologies">{p.technologies.map(t => <li key={t}>{t}</li>)}</ul>
+        <div className="button-row" data-reveal>
+          {p.live && <a className="case-button magnetic" href={p.live} target="_blank" rel="noreferrer">Visit live project <ArrowUpRight size={17} /></a>}
+          {p.github && <a className="case-button secondary magnetic" href={p.github} target="_blank" rel="noreferrer">View source <ArrowUpRight size={17} /></a>}
+        </div>
+      </div>
+    </section>
+
+    <section className="case-section case-approach">
+      <h2 data-split>Behind the interface.</h2>
+      <ol data-stagger>{p.approach.map((a, i) => <li key={a.title}><span>0{i + 1}</span><h3>{a.title}</h3><p>{a.text}</p></li>)}</ol>
+    </section>
+
+    {p.gallery !== p.cover && <div className="case-detail" data-reveal="clip"><Image src={p.gallery} width={1600} height={1100} alt={`${p.title} alternate interface detail composition`} sizes="(max-width: 700px) 94vw, 86vw" /></div>}
+
+    <nav className="case-next" aria-label="Next project">
+      <p className="case-eyebrow" data-reveal>KEEP EXPLORING / NEXT PROJECT</p>
+      <Link href={'/work/' + next.slug} data-cursor="View">
+        <span className="case-next-title" data-split>{next.title}</span>
+        <span className="case-next-thumb" aria-hidden="true"><Image src={next.cover} width={1600} height={1100} alt="" sizes="(max-width: 700px) 60vw, 24vw" /></span>
+        <ArrowUpRight className="case-next-arrow" aria-hidden="true" />
+      </Link>
+    </nav>
+  </article>;
+}
