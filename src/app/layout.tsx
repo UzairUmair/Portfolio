@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = {width: 'device-width', initialScale: 1, viewportFit: 'cover'};
 
-// Runs before first paint: the branded intro plays once per session, later loads get a short curtain.
+// Runs before first paint: the branded intro plays once per session, later loads get a short wipe.
 const introScript = `(function(){try{var d=document.documentElement;if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;var seen=sessionStorage.getItem('uu-intro');sessionStorage.setItem('uu-intro','1');var c=seen?'intro-quick':'intro-playing';d.classList.add(c);setTimeout(function(){d.classList.remove(c)},seen?900:1700)}catch(e){}})()`;
 
 export default function RootLayout({children}: {children: React.ReactNode}) {
