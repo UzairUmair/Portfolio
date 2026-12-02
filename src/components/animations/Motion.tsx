@@ -33,7 +33,7 @@ export default function Motion() {
       // Loaded on demand so touch devices never download or parse the smooth-scroll code.
       import('lenis').then(({default: Lenis}) => {
         if (cancelled) return;
-        const instance = new Lenis({duration: 1.1, smoothWheel: true, syncTouch: false, anchors: true, prevent: node => Boolean(node.closest('dialog,[data-lenis-prevent]'))});
+        const instance = new Lenis({lerp: 0.12, smoothWheel: true, syncTouch: false, anchors: true, prevent: node => Boolean(node.closest('dialog,[data-lenis-prevent]'))});
         const tick = (time: number) => instance.raf(time * 1000);
         instance.on('scroll', ScrollTrigger.update);
         gsap.ticker.add(tick);
@@ -56,8 +56,10 @@ export default function Motion() {
 
     mm.add(MOTION_OK, () => {
       const delay = entranceDelay();
-      // Elements already on screen wait for the intro or route curtain; the rest reveal as they scroll in.
-      const lead = (el: Element) => (el.getBoundingClientRect().top < window.innerHeight ? delay : 0);
+      // Elements already on screen wait for the intro or page fade; the rest reveal as they scroll in.
+      // Measured once, before any DOM writes, so splitting text does not force a layout per element.
+      const onScreen = new Set(Array.from(document.querySelectorAll('[data-split],[data-reveal],[data-stagger]')).filter(el => el.getBoundingClientRect().top < window.innerHeight));
+      const lead = (el: Element) => (onScreen.has(el) ? delay : 0);
       const splits: SplitText[] = [];
 
       const ctx = gsap.context(() => {
@@ -139,18 +141,16 @@ export default function Motion() {
     const paused = new IntersectionObserver(entries => entries.forEach(entry => { (entry.target as HTMLElement).dataset.offscreen = String(!entry.isIntersecting); }), {rootMargin: '120px'});
     document.querySelectorAll('[data-pause-offscreen]').forEach(el => paused.observe(el));
 
-    let frame = 0, alive = true;
-    const refresh = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (alive) ScrollTrigger.refresh(); }); };
+    // Images reserve their space with width/height, so one debounced re-measure after fonts and load is enough.
+    let timer: ReturnType<typeof setTimeout> | undefined, alive = true;
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(() => { if (alive) ScrollTrigger.refresh(); }, 200); };
     document.fonts.ready.then(refresh);
     window.addEventListener('load', refresh);
-    const pending = Array.from(document.images).filter(img => !img.complete);
-    pending.forEach(img => img.addEventListener('load', refresh, {once: true}));
 
     return () => {
       alive = false;
-      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       window.removeEventListener('load', refresh);
-      pending.forEach(img => img.removeEventListener('load', refresh));
       paused.disconnect();
       mm.revert();
     };

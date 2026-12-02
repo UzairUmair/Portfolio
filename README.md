@@ -50,7 +50,7 @@ The four graphic designs came from the user's original SMIT files; the portrait 
 
 ## Motion and accessibility
 
-Desktop uses smooth wheel scrolling, project image reveals, a pinned horizontal artwork gallery and restrained magnetic buttons. Touch devices use native scrolling and a swipeable gallery. Offscreen sculpture motion pauses; reduced-motion preferences disable decorative motion. Content is server-rendered and remains available without JavaScript. Navigation includes a skip link, mobile menu, focus states and native artwork dialogs with Escape dismissal.
+Desktop uses smooth wheel scrolling, project image reveals, a scattered artwork gallery that drifts past its title and restrained magnetic buttons. Touch devices use native scrolling and a plain vertical gallery. Offscreen sculpture motion pauses; reduced-motion preferences disable decorative motion. Content is server-rendered and remains available without JavaScript. Navigation includes a skip link, mobile menu, focus states and native artwork dialogs with Escape dismissal.
 
 ## SEO and domain setup
 

@@ -20,16 +20,20 @@ export default function Header() {
 
   // Slide the highlight under the active link; it stays put on routes outside the main three.
   useIsoLayoutEffect(() => {
-    const place = () => {
+    const place = (animate = true) => {
       const active = pill.current?.querySelector<HTMLElement>('[data-active="true"]'), el = indicator.current;
       if (!el) return;
+      el.style.transition = animate ? '' : 'none';
       el.style.opacity = active ? '1' : '0';
       if (active) { el.style.width = active.offsetWidth + 'px'; el.style.transform = `translateX(${active.offsetLeft}px)`; }
     };
     place();
-    document.fonts?.ready.then(place);
-    window.addEventListener('resize', place);
-    return () => window.removeEventListener('resize', place);
+    // Font swaps and resizes re-measure without animating, so the highlight never trails the link.
+    const snap = () => place(false);
+    document.fonts?.ready.then(snap);
+    const observer = new ResizeObserver(snap);
+    if (pill.current) observer.observe(pill.current);
+    return () => observer.disconnect();
   }, [section]);
 
   // Hide while reading down the page, return as soon as the visitor scrolls up.
