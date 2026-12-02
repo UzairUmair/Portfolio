@@ -53,7 +53,7 @@ const Flower = ({name}: {name: string}) => <img className={`flower flower-${name
 
 export default function Portfolio() {
   const root = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null);
-  const flipState = useRef<Flip.FlipState | null>(null);
+  const flipState = useRef<Flip.FlipState | null>(null), flipHeight = useRef(0);
   const [viewing, setViewing] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<number | null>(null);
   const [filter, setFilter] = useState<(typeof tabs)[number]>('Web Development');
@@ -62,18 +62,20 @@ export default function Portfolio() {
   // Filtering keeps every card mounted and lets Flip move the survivors, so quick changes never strand a card mid-fade.
   const selectFilter = (label: (typeof tabs)[number]) => {
     if (label === filter) return;
-    if (grid.current && !prefersReducedMotion()) flipState.current = Flip.getState(grid.current.children);
+    if (grid.current && !prefersReducedMotion()) { flipState.current = Flip.getState(grid.current.children); flipHeight.current = grid.current.offsetHeight; }
     setFilter(label);
   };
   useIsoLayoutEffect(() => {
     const state = flipState.current, el = grid.current;
     flipState.current = null;
     if (!state || !el) return;
+    // Cards go absolute while they move; hold the taller of the two layouts so the next section never shows through.
+    el.style.minHeight = `${Math.max(flipHeight.current, el.offsetHeight)}px`;
     Flip.from(state, {
       duration: 0.6, ease: motion.ease.out, absolute: true, stagger: 0.015,
       onEnter: els => gsap.fromTo(els, {opacity: 0, scale: 0.94}, {opacity: 1, scale: 1, duration: 0.5, ease: motion.ease.out, overwrite: true}),
       onLeave: els => gsap.to(els, {opacity: 0, scale: 0.94, duration: 0.3, ease: motion.ease.in, overwrite: true}),
-      onComplete: () => { gsap.set(el.querySelectorAll(':scope > :not([data-off="true"])'), {clearProps: 'opacity,scale,transform'}); ScrollTrigger.refresh(); },
+      onComplete: () => { el.style.minHeight = ''; gsap.set(el.querySelectorAll(':scope > :not([data-off="true"])'), {clearProps: 'opacity,scale,transform'}); ScrollTrigger.refresh(); },
     });
   }, [filter]);
 
