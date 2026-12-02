@@ -1,24 +1,160 @@
 "use client";
-import {useEffect} from 'react';import {usePathname} from 'next/navigation';import gsap from 'gsap';import {ScrollTrigger} from 'gsap/ScrollTrigger';import Lenis from 'lenis';
-gsap.registerPlugin(ScrollTrigger);
-export default function Motion(){const pathname=usePathname();useEffect(()=>{
- if(pathname==='/')return; const media=gsap.matchMedia();let alive=true;
- media.add('(prefers-reduced-motion: no-preference)',()=>{
-  const ctx=gsap.context(()=>{
-   const intro=gsap.timeline({defaults:{ease:'power3.out'}});intro.from('.folio-header',{y:-12,opacity:0,duration:.6});if(document.querySelector('.hero'))intro.from('.line-mask > span',{yPercent:105,stagger:.13,duration:1.05},.12).from('.sculpture-wrap',{scale:.88,rotation:9,opacity:0,duration:1.35},.25).from('.hero-support,.hero-topline,.hero-bottom',{y:16,opacity:0,stagger:.1,duration:.8},.5);
-   gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach(el=>gsap.from(el,{y:36,clipPath:'inset(0 0 100% 0)',duration:1,scrollTrigger:{trigger:el,start:'top 94%',once:true}}));
-   gsap.utils.toArray<HTMLElement>('.project-art').forEach(el=>{gsap.fromTo(el,{clipPath:'inset(6% 3% 6% 3%)'},{clipPath:'inset(0% 0% 0% 0%)',ease:'none',scrollTrigger:{trigger:el,start:'top 95%',end:'top 35%',scrub:.6}});gsap.fromTo(el.querySelector('img'),{scale:1.06},{scale:1,ease:'none',scrollTrigger:{trigger:el,start:'top bottom',end:'bottom top',scrub:.7}})});
-   if(document.querySelector('.portrait-frame'))gsap.fromTo('.portrait-frame',{y:18},{y:-18,ease:'none',scrollTrigger:{trigger:'.about',start:'top bottom',end:'bottom top',scrub:.8}});
-   if(document.querySelector('.journey-line'))gsap.from('.journey-line',{scaleY:0,transformOrigin:'top',ease:'none',scrollTrigger:{trigger:'.milestones',start:'top 80%',end:'bottom 70%',scrub:true}});
-   const desktop=gsap.matchMedia();desktop.add('(min-width: 1000px) and (pointer:fine)',()=>{
-    const lenis=new Lenis({smoothWheel:true,syncTouch:false,duration:1.45,wheelMultiplier:.75,anchors:true,prevent:node=>Boolean(node.closest('dialog'))});const update=()=>ScrollTrigger.update();lenis.on('scroll',update);const tick=(t:number)=>{if(!document.hidden)lenis.raf(t*1000)};gsap.ticker.add(tick);
-    const track=document.querySelector<HTMLElement>('.gallery-track'),gallery=document.querySelector<HTMLElement>('.horizontal-gallery');if(track&&gallery){gallery.dataset.pinned='true';gsap.to(track,{x:()=>-Math.max(0,track.scrollWidth-gallery.clientWidth),ease:'none',scrollTrigger:{trigger:gallery,start:'top 18%',end:()=>'+='+Math.max(1,track.scrollWidth-gallery.clientWidth),pin:true,scrub:.8,invalidateOnRefresh:true}});}
-    const cleanups=Array.from(document.querySelectorAll<HTMLElement>('.magnetic')).map(el=>{const move=(e:PointerEvent)=>{const r=el.getBoundingClientRect();gsap.to(el,{x:(e.clientX-r.left-r.width/2)*.08,y:(e.clientY-r.top-r.height/2)*.13,duration:.3})};const leave=()=>{gsap.to(el,{x:0,y:0,duration:.4})};el.addEventListener('pointermove',move);el.addEventListener('pointerleave',leave);return()=>{el.removeEventListener('pointermove',move);el.removeEventListener('pointerleave',leave)}});
-    return()=>{if(gallery)delete gallery.dataset.pinned;cleanups.forEach(fn=>fn());gsap.ticker.remove(tick);lenis.off('scroll',update);lenis.destroy()};
-   });return()=>desktop.revert();
-  });return()=>ctx.revert();
- });
- const refresh=()=>ScrollTrigger.refresh();document.fonts.ready.then(()=>{if(alive)refresh()});window.addEventListener('load',refresh);document.addEventListener('toggle',refresh,true);
- const sculpture=document.querySelector('.sculpture-float');const visibility=new IntersectionObserver(([entry])=>{sculpture?.classList.toggle('resting',!entry.isIntersecting)});if(sculpture)visibility.observe(sculpture);
- return()=>{alive=false;window.removeEventListener('load',refresh);document.removeEventListener('toggle',refresh,true);visibility.disconnect();media.revert()};
-},[pathname]);return null;}
+import {useEffect} from 'react';
+import {usePathname} from 'next/navigation';
+import gsap from 'gsap';
+import {ScrollTrigger} from 'gsap/ScrollTrigger';
+import {SplitText} from 'gsap/SplitText';
+import type Lenis from 'lenis';
+import {DESKTOP, FINE_POINTER, MOTION_OK, entranceDelay, motion} from '@/lib/motion';
+
+gsap.registerPlugin(ScrollTrigger, SplitText);
+
+let lenis: Lenis | null = null;
+
+/**
+ * Site-wide motion layer. Owns the single smooth-scroll instance and turns the
+ * declarative data attributes into scroll-triggered reveals on every route:
+ *   data-split[="chars"]   masked line (or character) reveal
+ *   data-reveal[="clip"]   fade-up, or a clip-path image reveal
+ *   data-stagger           staggered fade-up of direct children
+ *   data-inview            flips to "true" on entry, for CSS-driven entrances
+ *   data-parallax="12"     desktop-only vertical drift, in percent
+ *   data-pause-offscreen   pauses CSS animations while out of view
+ *   .magnetic              subtle pointer attraction on precise pointers
+ */
+export default function Motion() {
+  const pathname = usePathname();
+
+  // One Lenis instance for the whole session, driven by GSAP's ticker so ScrollTrigger and scroll share a frame loop.
+  useEffect(() => {
+    const mm = gsap.matchMedia();
+    mm.add(DESKTOP, () => {
+      let cancelled = false, dispose = () => {};
+      // Loaded on demand so touch devices never download or parse the smooth-scroll code.
+      import('lenis').then(({default: Lenis}) => {
+        if (cancelled) return;
+        const instance = new Lenis({duration: 1.1, smoothWheel: true, syncTouch: false, anchors: true, prevent: node => Boolean(node.closest('dialog,[data-lenis-prevent]'))});
+        const tick = (time: number) => instance.raf(time * 1000);
+        instance.on('scroll', ScrollTrigger.update);
+        gsap.ticker.add(tick);
+        gsap.ticker.lagSmoothing(0);
+        lenis = instance;
+        dispose = () => { gsap.ticker.remove(tick); instance.destroy(); lenis = null; };
+      });
+      return () => { cancelled = true; dispose(); };
+    });
+    return () => mm.revert();
+  }, []);
+
+  useEffect(() => {
+    // Next has already restored or reset the scroll position; make Lenis adopt it instead of easing back.
+    lenis?.resize();
+    lenis?.scrollTo(window.scrollY, {immediate: true, force: true});
+
+    const mm = gsap.matchMedia();
+    const {ease, duration, stagger, distance} = motion;
+
+    mm.add(MOTION_OK, () => {
+      const delay = entranceDelay();
+      // Elements already on screen wait for the intro or route curtain; the rest reveal as they scroll in.
+      const lead = (el: Element) => (el.getBoundingClientRect().top < window.innerHeight ? delay : 0);
+      const splits: SplitText[] = [];
+
+      const ctx = gsap.context(() => {
+        gsap.utils.toArray<HTMLElement>('[data-split]').forEach(el => {
+          const chars = el.dataset.split === 'chars';
+          const wait = lead(el);
+          let entered = false, played = false;
+          let tween: gsap.core.Tween | undefined;
+          const split = SplitText.create(el, {
+            type: chars ? 'words,chars' : 'lines', mask: chars ? 'chars' : 'lines', linesClass: 'split-line', charsClass: 'split-char', wordsClass: 'split-word', autoSplit: !chars, aria: /^H[1-6]$/.test(el.tagName) ? 'auto' : 'none',
+            onSplit: self => {
+              if (played) return; // re-split after a resize: leave the text in place
+              tween = gsap.from(chars ? self.chars : self.lines, {
+                yPercent: 110, duration: chars ? duration.image : duration.text, ease: ease.strong, stagger: chars ? stagger.tight : stagger.base,
+                delay: wait, paused: !entered, onComplete: () => { played = true; },
+              });
+              return tween;
+            },
+          });
+          splits.push(split);
+          ScrollTrigger.create({trigger: el, start: 'top 92%', once: true, onEnter: () => { entered = true; tween?.play(); }});
+        });
+
+        gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach(el => {
+          const scrollTrigger = {trigger: el, start: 'top 92%', once: true};
+          if (el.dataset.reveal === 'clip') {
+            gsap.fromTo(el, {clipPath: 'inset(14% 6% 14% 6%)'}, {clipPath: 'inset(0% 0% 0% 0%)', duration: duration.image, ease: ease.strong, delay: lead(el), scrollTrigger, clearProps: 'clipPath'});
+            const media = el.querySelector('img');
+            if (media) gsap.from(media, {scale: 1.14, duration: duration.image + 0.3, ease: ease.out, delay: lead(el), scrollTrigger});
+          } else {
+            gsap.from(el, {y: distance.md, opacity: 0, duration: duration.base, ease: ease.out, delay: lead(el), scrollTrigger, clearProps: 'transform,opacity'});
+          }
+        });
+
+        gsap.utils.toArray<HTMLElement>('[data-stagger]').forEach(el => {
+          gsap.from(el.children, {y: distance.md, opacity: 0, duration: duration.base, ease: ease.out, stagger: stagger.loose, delay: lead(el), scrollTrigger: {trigger: el, start: 'top 88%', once: true}, clearProps: 'transform,opacity'});
+        });
+
+        gsap.utils.toArray<HTMLElement>('[data-inview]').forEach(el => {
+          el.dataset.inview = 'false';
+          ScrollTrigger.create({trigger: el, start: 'top 82%', once: true, onEnter: () => { el.dataset.inview = 'true'; }});
+        });
+      });
+
+      return () => {
+        ctx.revert();
+        splits.forEach(split => split.revert());
+        document.querySelectorAll<HTMLElement>('[data-inview]').forEach(el => { el.dataset.inview = ''; });
+      };
+    });
+
+    mm.add(DESKTOP, () => {
+      const ctx = gsap.context(() => {
+        gsap.utils.toArray<HTMLElement>('[data-parallax]').forEach(el => {
+          const amount = Number(el.dataset.parallax) || 8;
+          gsap.fromTo(el, {yPercent: amount}, {yPercent: -amount, ease: 'none', scrollTrigger: {trigger: el.parentElement, start: 'top bottom', end: 'bottom top', scrub: true}});
+        });
+      });
+      return () => ctx.revert();
+    });
+
+    mm.add(FINE_POINTER, () => {
+      const cleanups = Array.from(document.querySelectorAll<HTMLElement>('.magnetic')).map(el => {
+        const x = gsap.quickTo(el, 'x', {duration: 0.4, ease: ease.out}), y = gsap.quickTo(el, 'y', {duration: 0.4, ease: ease.out});
+        const move = (event: PointerEvent) => {
+          const rect = el.getBoundingClientRect();
+          x((event.clientX - rect.left - rect.width / 2) * 0.18);
+          y((event.clientY - rect.top - rect.height / 2) * 0.24);
+        };
+        const leave = () => { x(0); y(0); };
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerleave', leave);
+        return () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave); gsap.set(el, {clearProps: 'transform'}); };
+      });
+      return () => cleanups.forEach(fn => fn());
+    });
+
+    // Continuous CSS animation only runs while its section is on screen.
+    const paused = new IntersectionObserver(entries => entries.forEach(entry => { (entry.target as HTMLElement).dataset.offscreen = String(!entry.isIntersecting); }), {rootMargin: '120px'});
+    document.querySelectorAll('[data-pause-offscreen]').forEach(el => paused.observe(el));
+
+    let frame = 0, alive = true;
+    const refresh = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (alive) ScrollTrigger.refresh(); }); };
+    document.fonts.ready.then(refresh);
+    window.addEventListener('load', refresh);
+    const pending = Array.from(document.images).filter(img => !img.complete);
+    pending.forEach(img => img.addEventListener('load', refresh, {once: true}));
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frame);
+      window.removeEventListener('load', refresh);
+      pending.forEach(img => img.removeEventListener('load', refresh));
+      paused.disconnect();
+      mm.revert();
+    };
+  }, [pathname]);
+
+  return null;
+}
